@@ -18,8 +18,8 @@ A small python program to convert Scratch projects into pseudocode.
     python3 ./main.py
     ```
 
-    > [!TIP]
-    > If `python3` doesn't work, try using `python` instead
+> [!TIP]
+> If `python3` doesn't work, try using `python` instead
 
 ## Usage
 
