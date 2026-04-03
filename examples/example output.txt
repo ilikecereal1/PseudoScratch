@@ -1,0 +1,3072 @@
+Stage
+
+Blank
+
+Player
+  def "Order Sprite by z position":
+    set "i" to 1
+    repeat until [not [("z position") < (item i of "Z ORDER")]]:
+      change "i" by 1
+
+    insert ("z position") at i of "Z ORDER"
+    go forward "forward" (i - 1) layers
+
+  def "limit camera edge x: edge x edge y: edge y":
+    if [real cam x < ("edge x")] then:
+      set "real cam x" to ("edge x")
+
+    if [real cam y < ("edge y")] then:
+      set "real cam y" to ("edge y")
+
+    if [real cam x > ((32 * (GRID WIDTH - 1)) - ("edge x"))] then:
+      set "real cam x" to ((32 * (GRID WIDTH - 1)) - ("edge x"))
+
+    if [real cam y > ((32 * GRID HEIGHT) - ("edge y"))] then:
+      set "real cam y" to ((32 * GRID HEIGHT) - ("edge y"))
+
+
+  def "move camera":
+    change "real cam x" by ((x - real cam x) / 10)
+    change "real cam y" by ((y - real cam y) / 10)
+    if [EDITOR > 0] then:
+      limit camera edge x: 240 edge y: 180
+
+    else:
+      if [IS MOBILE > 1] then:
+        limit camera edge x: (240 - 32) edge y: (180 - 32)
+
+      else:
+        limit camera edge x: 240 edge y: 180
+
+
+    set "CAMERA X" to (round (real cam x + SHAKE X))
+    set "CAMERA Y" to (round (real cam y + SHAKE Y))
+    set "SHAKE X" to (-0.65 * SHAKE X)
+    set "SHAKE Y" to (-0.65 * SHAKE Y)
+
+  def "reset player":
+    set "-TINY" to -0.01
+    if [spawn index > 0] then:
+      set "x" to ("floor" of ((spawn index - 1) / GRID HEIGHT))
+      set "y" to ((spawn index - 1) mod GRID HEIGHT)
+
+    else:
+      set "x" to 3
+      set "y" to 3
+
+    set "x" to ((x * 32) + 16)
+    set "y" to ((y * 32) + height)
+    set "width" to 10
+    set "height" to 16
+    get tile at x: x y: y chk y? (none)
+    repeat until [not [tile shape = #]]:
+      change "y" by 32
+      get tile at x: x y: y chk y? (none)
+
+    set "PLAYER IDX" to tile index
+    set "PLAYER IDX 2" to tile index
+    set "real cam x" to x
+    set "real cam y" to y
+    set "CAMERA X" to real cam x
+    set "CAMERA Y" to real cam y
+    set "jumping" to 99
+    set "falling" to 3
+    set "speed x" to 0
+    set "speed y" to 0
+    set "PLAYER DIR" to 1
+    set "player action" to 
+    point in direction (90 * PLAYER DIR)
+    move camera
+
+  def "game loop":
+    delete all of "Z ORDER"
+    broadcast Order Sprites and wait
+    set "COINS" to 0
+    show variable "LEVEL #"
+    broadcast TRANSITION - IN
+    forever:
+      broadcast check controls
+      broadcast move lifts
+      broadcast move player
+      broadcast move enemy
+      broadcast move player after enemy
+      broadcast position tiles
+
+
+  when I receive "move player":
+    if [EDITOR > 0] then:
+      handle - God Mode
+
+    else:
+      set "y" to (item PLAYER EID of "CUBE Y")
+      if [[falling > 2] and [speed y < -1]] then:
+        set "bop y" to y
+
+      else:
+        set "bop y" to 
+
+      player - do action
+
+    paint sprite
+    set "temp" to width
+    if [player action = pushing] then:
+      change "temp" by 4
+
+    Set Player Cube XY
+    get tile at x: ox y: y chk y? (none)
+    update grid position
+
+  def "get tile at x: x y: y chk y? chk y?":
+    set "tile grid x" to ("floor" of (("x") / 32))
+    set "tile grid y" to ("floor" of (("y") / 32))
+    set "tile index" to ((1 + tile grid y) + (tile grid x * GRID HEIGHT))
+    if [tile grid y < 0] then:
+      set "tile" to 
+      set "tile shape" to 
+      stop "this script"
+
+    set "offset" to tile index
+    if [(("x") mod 32) < 16] then:
+      change "offset" by ( - GRID HEIGHT)
+
+    if [(("y") mod 32) < 16] then:
+      change "offset" by -1
+
+    repeat 2:
+      repeat 2:
+        set "tile" to (item offset of "CUBE GRID")
+        if [[tile > ] and [not [tile = PLAYER EID]]] then:
+          if [("abs" of (("x") - (item tile of "CUBE X"))) < 15.999] then:
+            if [("abs" of (("y") - (item tile of "CUBE Y"))) < 15.999] then:
+              set "tile" to (0 - tile)
+              set "tile shape" to #
+              stop "this script"
+
+
+
+        change "offset" by 1
+
+      change "offset" by (GRID HEIGHT - 2)
+
+    set "tile" to (item tile index of "TILE GRID")
+    set "tile shape" to (item tile of "TILE SHAPE")
+
+  def "fix collision in direction dx: dx dy: dy":
+    set "fix dx" to ("dx")
+    set "fix dy" to ("dy")
+    set "solid" to 
+    fix collision at point x: (x - (width + -TINY)) y: (y - (height + -TINY)) part: feet
+    fix collision at point x: (x - (width + -TINY)) y: (y + (height + -TINY)) part: 
+    fix collision at point x: (x + (width + -TINY)) y: (y - (height + -TINY)) part: feet
+    fix collision at point x: (x + (width + -TINY)) y: (y + (height + -TINY)) part: 
+
+  def "fix collision at point x: x y: y part: part":
+    get tile at x: ("x") y: ("y") chk y? [not (none)]
+    if [L| contains tile shape?] then:
+      stop "this script"
+
+    if [tile shape contains =?] then:
+      if [[not [("part") = feet]] or [((("y") mod 32) - fix dy) < 32]] then:
+        stop "this script"
+
+      if [STICK Y < -0.4] then:
+        stop "this script"
+
+
+    set "solid" to 10
+    if [tile < 0] then:
+      set "mod x" to (item (0 - tile) of "CUBE X")
+      set "mod y" to (item (0 - tile) of "CUBE Y")
+
+    else:
+      set "mod x" to ((tile grid x * 32) + 16)
+      set "mod y" to ((tile grid y * 32) + 16)
+
+    if [fix dy < 0] then:
+      set "y" to (mod y + 32)
+
+    if [fix dy > 0] then:
+      set "y" to (mod y - 32)
+
+    if [fix dx < 0] then:
+      set "x" to (mod x + (16 + width))
+
+    if [fix dx > 0] then:
+      set "x" to (mod x - (16 + width))
+
+
+  def "handle keys - left right":
+    check still on ladder?
+    set "KEY WALK" to STICK X
+    if [("abs" of KEY WALK) < 0.2] then:
+      if [[not [player action = ladder]] and [STICK Y > 0.4]] then:
+        get tile at x: (x + (32 * PLAYER DIR)) y: y chk y? (none)
+        if [[tile shape = #] or [tile shape contains =?]] then:
+          set "KEY WALK" to (PLAYER DIR * 1)
+
+
+
+    if [("abs" of KEY WALK) < 0.2] then:
+      if [falling < 2] then:
+        set "temp" to 0.6
+
+      else:
+        set "temp" to 0.35
+
+      if [speed x > temp] then:
+        change "speed x" by ( - temp)
+
+      else:
+        if [speed x < ( - temp)] then:
+          change "speed x" by temp
+
+        else:
+          set "speed x" to 0
+
+
+
+    else:
+      if [STICK BUTTON > 0] then:
+        set "player action" to push
+
+      set "PLAYER DIR" to (KEY WALK / ("abs" of KEY WALK))
+      point in direction (90 * PLAYER DIR)
+      if [(PLAYER DIR * speed x) < (5 * ("abs" of KEY WALK))] then:
+        if [(PLAYER DIR * speed x) < 0] then:
+          change "speed x" by (KEY WALK * 0.8)
+          if [[falling < 2] and [player action = walk]] then:
+            set "player action" to turn
+            make skid smoke
+
+
+        else:
+          change "speed x" by (KEY WALK * 0.4)
+
+
+
+    set "temp" to (("abs" of speed x) / 7)
+    if [temp < 0.2] then:
+      set "temp" to 0.5
+
+    change "player frame" by temp
+
+  def "handle keys - jump / climb up":
+    get tile at x: x y: (y - 16) chk y? (none)
+    if [tile shape contains L?] then:
+      get tile at x: x y: (y + (16 + -TINY)) chk y? (none)
+
+    if [[player action = ladder] or [tile shape contains L?]] then:
+      set "falling" to 0
+      do climb ladder
+
+    else:
+      change "speed y" by -2
+      if [speed y < -22] then:
+        set "speed y" to -22
+
+
+
+  def "move sprite x":
+    if [player action = push] then:
+      set "shift" to (PLAYER DIR * 4)
+
+    else:
+      set "shift" to 0
+
+    change "speed x" by shift
+    change "x" by speed x
+    fix collision in direction dx: speed x dy: 0
+    change "x" by ( - shift)
+    change "speed x" by ( - shift)
+    set "dy" to (16 - (y mod 32))
+    if [solid > 0] then:
+      check climb block
+      set "speed x" to 0
+      get tile at x: x y: (y - 16.01) chk y? (none)
+      if [[player action = ladder] or [tile shape contains L?]] then:
+        if [[("abs" of dy) < 4] or [("abs" of STICK Y) < 0.3]] then:
+          get tile at x: (x + (PLAYER DIR * 32)) y: y chk y? (none)
+          if [[not [tile shape = #]] or [tile < 0]] then:
+            if [("abs" of dy) < 14] then:
+              if [("abs" of dy) < 3] then:
+                change "y" by dy
+                set "speed y" to 0
+
+              else:
+                change "y" by (3 * (dy / ("abs" of dy)))
+                set "speed y" to 0
+
+              set "dy" to (16 - (y mod 32))
+
+
+
+
+      if [("abs" of dy) < 3] then:
+        if [[falling < 1] and [player action = push]] then:
+          delete all of "STACK"
+          check push block x y total weight 0
+
+
+
+    if [not [shift = 0]] then:
+      fix collision in direction dx: ( - shift) dy: 0
+
+
+  def "move sprite y":
+    if [("abs" of speed y) = 0] then:
+      stop "this script"
+
+    change "y" by speed y
+    change "falling" by 1
+    fix collision in direction dx: 0 dy: speed y
+    if [solid > 0] then:
+      if [speed y < 0] then:
+        if [falling > 4] then:
+          if [falling > 8] then:
+            start sound f
+
+          else:
+            start sound y
+
+          set "falling" to 0
+
+        set "falling" to 0
+
+      else:
+        set "jumping" to 99
+
+      set "speed y" to 0
+
+
+  def "paint sprite":
+    switch costume to :
+    go to x: (x - CAMERA X) y: (y - CAMERA Y)
+    if [player action = climb cube] then:
+      change x by (PLAYER DIR * -16)
+      change y by -32
+      switch costume to (44 + ("floor" of player frame))
+      stop "this script"
+
+    if [player action = lose life] then:
+      switch costume to K
+      stop "this script"
+
+    if [falling > 1] then:
+      if [speed y > 0] then:
+        switch costume to y
+
+      else:
+        switch costume to ^
+
+      stop "this script"
+
+    if [player action = turn] then:
+      switch costume to 5
+      stop "this script"
+
+    if [[player action = ladder] and [("abs" of speed x) < 2]] then:
+      switch costume to (62 + ((round ((y * 12) / 32)) mod 12))
+
+    else:
+      if [player action contains push?] then:
+        switch costume to (24 + (("floor" of player frame) mod 20))
+
+      else:
+        if [speed x = 0] then:
+          switch costume to (2 + (("floor" of (0.5 * player frame)) mod 10))
+
+        else:
+          switch costume to (12 + (("floor" of player frame) mod 12))
+
+
+
+
+  def "make skid smoke":
+    change "player frame" by 1
+    if [(player frame mod 3) < 1] then:
+      add smoke to "PARTICLES"
+      add x to "PARTICLES"
+      add (y - 16) to "PARTICLES"
+      start sound ]
+
+
+  def "handle - God Mode":
+    change "speed x" by (6 * STICK X)
+    change "speed y" by (6 * STICK Y)
+    set "speed x" to (0.7 * speed x)
+    set "speed y" to (0.7 * speed y)
+    change "x" by speed x
+    change "y" by speed y
+
+  def "check around player":
+    if [y < 0] then:
+      broadcast mario - lose life
+
+    check around player at x: x y: (y - 8)
+    check around player at x: x y: (y + 8)
+
+  when I receive "LEVEL - STOP!!!":
+    stop "other scripts in sprite"
+
+  when I receive "LEVEL - Start Game Loop":
+    game loop
+
+  def "check around player at x: x y: y":
+    get tile at x: ("x") y: ("y") chk y? (none)
+    if [tile = 24] then:
+      replace item tile index of "TILE GRID" with 2
+      change "COINS" by 1
+      start sound R
+
+
+  when I receive "LEVEL - Start Game Loop - Respawn":
+    reset player
+    game loop
+
+  when I receive "LEVEL - Done Loading...":
+    set "spawn index" to (item # of 11 in "CUBE TYPE")
+    set "spawn index" to (item spawn index of "CUBE IDX")
+
+  when I receive "move player after enemy":
+    if [BOUNCE PLAYER > 0] then:
+      change "BOUNCE PLAYER" by -1
+      set "speed y" to 13
+      set "falling" to 2
+      set "jumping" to 1
+
+    move camera
+    paint sprite
+
+  when I receive "mario - lose life":
+    start sound }
+    set "player action" to lose life
+    stop "other scripts in sprite"
+    repeat 25:
+      paint sprite
+      broadcast position tiles
+
+    set "speed y" to 17
+    repeat until [(y - CAMERA Y) < -200]:
+      change "speed y" by -1
+      change "y" by speed y
+      paint sprite
+      broadcast position tiles
+
+    repeat 30:
+      broadcast position tiles
+
+    broadcast LEVEL - Load and wait
+    broadcast LEVEL - Start Game Loop - Respawn
+
+  def "do climb ladder":
+    if [("abs" of STICK Y) > 0.2] then:
+      set "temp" to ((2.5 * STICK Y) - speed y)
+      if [("abs" of temp) < 1] then:
+        change "speed y" by temp
+
+      else:
+        change "speed y" by (1 * (temp / ("abs" of temp)))
+
+      if [speed y > 0] then:
+        get tile at x: x y: (y + (speed y + 16)) chk y? (none)
+        if [not [tile shape contains L?]] then:
+          if [tile > 0] then:
+            change "y" by (16 - (y mod 32))
+            set "speed y" to 0
+
+          else:
+            set "y" to ((item ( - tile) of "CUBE Y") - 32)
+
+
+
+
+    else:
+      if [("abs" of (16 - (y mod 32))) < 1] then:
+        set "speed y" to (16 - (y mod 32))
+
+      else:
+        set "speed y" to (0.5 * speed y)
+
+
+
+  def "player - do action":
+    if [player action = climb cube] then:
+      change "player frame" by speed
+      if [player frame < 18] then:
+        stop "this script"
+
+      else:
+        set "player frame" to 12
+        set "player action" to 
+        set "speed x" to (STICK X * 1)
+
+
+    if [player action = pushing] then:
+      if [[PUSHING > 16] and [((round PUSHING) mod 32) = 0]] then:
+        set "x" to (round x)
+        handle keys - left right
+        handle keys - jump / climb up
+        slip off edge
+        move sprite x
+        move sprite y
+        check around player
+        if [player action = pushing] then:
+          change "x" by (speed x * -1)
+          set "PUSH DX" to 3.2
+          set "PUSHING" to 64
+
+        else:
+          set "PUSH DX" to 
+          stop "this script"
+
+
+
+    if [player action = pushing] then:
+      if [not [PUSHING > 15]] then:
+        set "PUSH DX" to (item PUSHING of "_PUSH FRAME")
+
+      else:
+        if [[STICK BUTTON < 1] and [((round PUSHING) mod 32) = 29]] then:
+          set "PUSHING" to (round PUSHING)
+          set "PUSH DX" to 2
+
+        else:
+          if [PUSH DX = 2] then:
+            set "PUSH DX" to 1
+
+          else:
+            if [PUSH DX = 1] then:
+              set "player action" to push
+              set "PUSH DX" to 
+
+            else:
+              set "PUSH DX" to 3.2
+
+
+
+
+      change "PUSHING" by PUSH DX
+      change "player frame" by (PUSH DX / 3)
+      set "speed x" to (PLAYER DIR * PUSH DX)
+      change "x" by speed x
+      stop "this script"
+
+    handle keys - left right
+    handle keys - jump / climb up
+    if [player action = climb cube] then:
+      stop "this script"
+
+    slip off edge
+    move sprite x
+    move sprite y
+    check around player
+    if [PUSH DX > ] then:
+      replace item PLAYER EID of "CUBE ACTION" with push
+
+    else:
+      replace item PLAYER EID of "CUBE ACTION" with 
+
+
+  def "check climb block":
+    get tile at x: x y: y chk y? (none)
+    if [tile shape contains =?] then:
+      stop "this script"
+
+    if [[STICK Y > 0.4] and [falling < 2]] then:
+      get tile at x: (x + (11 * PLAYER DIR)) y: y chk y? (none)
+      if [tile > 0] then:
+        set "dx" to ((tile grid x * 32) + 16)
+        set "dy" to ((tile grid y * 32) + 16)
+
+      else:
+        set "dx" to (item ( - tile) of "CUBE X")
+        set "dy" to (item ( - tile) of "CUBE Y")
+
+      if [[tile shape = #] and [("abs" of (y - dy)) < 9]] then:
+        if [(item ( - tile) of "CUBE ACTION") = ] then:
+          get tile at x: (dx - 15.99) y: (dy + 47) chk y? (none)
+          if [not [tile shape = #]] then:
+            get tile at x: (dx + 15.99) y: (dy + 47) chk y? (none)
+
+          if [not [tile shape = #]] then:
+            get tile at x: x y: (dy + 47) chk y? (none)
+
+          if [not [tile shape = #]] then:
+            get tile at x: x y: (y + 32) chk y? (none)
+
+          if [not [tile shape = #]] then:
+            set "speed" to (("abs" of speed x) / 4)
+            if [speed < 1.15] then:
+              set "speed" to 1.15
+
+            set "y" to dy
+            set "player action" to climb cube
+            set "player frame" to 0
+            set "speed y" to 0
+            change "y" by 32
+            change "x" by (PLAYER DIR * 16)
+
+
+
+
+
+  def "slip off edge":
+    if [("abs" of KEY WALK) > 0.3] then:
+      stop "this script"
+
+    if [[falling > 0] or [player action = ladder]] then:
+      stop "this script"
+
+    get tile at x: x y: (y - 17) chk y? (none)
+    if [[tile shape = #] or [tile shape contains =?]] then:
+      stop "this script"
+
+    if [tile shape contains L?] then:
+      stop "this script"
+
+    if [(x mod 32) < 16] then:
+      if [speed x < 2] then:
+        change "speed x" by ((2 - speed x) * 0.5)
+
+
+    else:
+      if [speed x > -2] then:
+        change "speed x" by ((-2 - speed x) * 0.5)
+
+
+
+  def "check push block x0 y0 total weight weight":
+    if [("weight") > 10] then:
+      delete all of "STACK"
+      stop "this script"
+
+    get tile at x: (("x0") + (PLAYER DIR * 32)) y: ("y0") chk y? (none)
+    if [not [[tile shape = #] or [tile shape contains =?]]] then:
+      get tile at x: (("x0") + (PLAYER DIR * 32)) y: (("y0") + 15.99) chk y? (none)
+      if [not [[tile shape = #] or [tile shape contains =?]]] then:
+        get tile at x: (("x0") + (PLAYER DIR * 32)) y: (("y0") - 15.99) chk y? (none)
+        if [not [[tile shape = #] or [tile shape contains =?]]] then:
+          stop "this script"
+
+
+
+    set "temp" to ( - tile)
+    set "dy" to (item temp of "CUBE Y")
+    if [[temp < 1] or [("abs" of (dy - ("y0"))) > 0.1]] then:
+      delete all of "STACK"
+      stop "this script"
+
+    if [[(item temp of "CUBE ACTION") > ] or [(item temp of "CUBE TYPE") = 16]] then:
+      delete all of "STACK"
+      stop "this script"
+
+    get tile at x: (("x0") + (PLAYER DIR * 32)) y: (("y0") - 32) chk y? (none)
+    if [not [[tile shape = #] or [tile shape contains =?]]] then:
+      delete all of "STACK"
+      stop "this script"
+
+    if [tile contains -?] then:
+      if [(item (0 - tile) of "CUBE TYPE") = 41] then:
+        delete all of "STACK"
+        stop "this script"
+
+
+    add temp to "STACK"
+    check push block (("x0") + (PLAYER DIR * 32)) ("y0") total weight (("weight") + (item temp of "CUBE WEIGHT"))
+    if [(length of "STACK") = 0] then:
+      stop "this script"
+
+    set "temp" to (item last of "STACK")
+    delete last of "STACK"
+    replace item temp of "CUBE ACTION" with push
+    if [(length of "STACK") > 0] then:
+      stop "this script"
+
+    set "player action" to pushing
+    set "PUSHING" to 1
+    set "PUSH DX" to 1
+    set "speed x" to (PLAYER DIR * PUSH DX)
+    change "x" by speed x
+    set "dy" to (16 - (y mod 32))
+    change "y" by dy
+    set "speed y" to 0
+
+  when I receive "check controls":
+    Set Player Cube XY
+
+  def "Set Player Cube XY":
+    if [player action = pushing] then:
+      set "ox" to (x - (PLAYER DIR * (16 - width)))
+
+    else:
+      set "temp" to (16 - (x mod 32))
+      if [("abs" of temp) > (16 - width)] then:
+        set "ox" to x
+
+      else:
+        set "ox" to (round (x + temp))
+
+
+    replace item PLAYER EID of "CUBE X" with ox
+    replace item PLAYER EID of "CUBE Y" with y
+    if (none) then:
+      replace item PLAYER EID of "CUBE ACTION" with 
+
+
+  def "check still on ladder?":
+    get tile at x: x y: y chk y? (none)
+    if [tile shape contains L?] then:
+      get tile at x: x y: (y + (16 + -TINY)) chk y? (none)
+      if [tile shape contains L?] then:
+        if [[("abs" of STICK X) < 0.4] and [("abs" of STICK Y) > 0.4]] then:
+          set "player action" to ladder
+
+        else:
+          get tile at x: x y: (y + -16) chk y? (none)
+          if [not [[tile shape = #] or [tile shape contains =?]]] then:
+            get tile at x: x y: (y + (-16 + -TINY)) chk y? (none)
+            if [[tile shape = #] or [tile shape contains =?]] then:
+              set "player action" to walk
+
+            else:
+              set "player action" to ladder
+
+
+          else:
+            set "player action" to ladder
+
+
+
+      else:
+        set "player action" to walk
+
+
+    else:
+      set "player action" to walk
+
+    if [player action = ladder] then:
+      get tile at x: x y: y chk y? (none)
+      if [tile shape contains L?] then:
+        if [STICK BUTTON < 1] then:
+          if [("abs" of KEY WALK) < 0.6] then:
+            set "speed x" to (speed x * 0.5)
+            if [("abs" of STICK Y) > 0.4] then:
+              set "dx" to (16 - (x mod 32))
+              if [("abs" of dx) > 1] then:
+                change "speed x" by ((dx - speed x) * 0.5)
+                if [("abs" of speed x) < 1] then:
+                  set "speed x" to (speed x / ("abs" of speed x))
+
+
+              else:
+                change "x" by dx
+                set "speed x" to 0
+
+
+
+
+
+      else:
+        set "player action" to walk
+
+
+    else:
+      set "player action" to walk
+
+
+  when I receive "Order Sprites":
+    Order Sprite by -500
+
+  def "update grid position":
+    if [EDITOR > 0] then:
+      stop "this script"
+
+    set "temp" to (item PLAYER EID of "CUBE IDX")
+    if [temp = tile index] then:
+      stop "this script"
+
+    replace item PLAYER EID of "CUBE IDX" with tile index
+    if [(item tile index of "CUBE GRID") > ] then:
+      ​​error​​ This player moved into an occupied cell!
+
+    clear cube cell at temp if is PLAYER EID
+    replace item tile index of "CUBE GRID" with PLAYER EID
+
+  def "clear cube cell at idx if is obj id":
+    if [(item ("idx") of "CUBE GRID") = ("obj id")] then:
+      replace item ("idx") of "CUBE GRID" with 
+
+
+
+Level
+  def "setup":
+    show
+    set "tile index" to 1
+    set "tile x" to 16
+    repeat CLONE COUNT X:
+      set "tile y" to 16
+      repeat CLONE COUNT Y:
+        create clone of f
+        change "tile y" by 32
+        change "tile index" by 1
+
+      change "tile x" by 32
+      change "tile index" by (GRID HEIGHT - CLONE COUNT Y)
+
+    hide
+    set "tile index" to 
+    switch costume to (item 32 of "_TILE MAP")
+
+  when I receive "position tiles":
+    if [tile index = ] then:
+      editor brush
+
+    else:
+      if [("abs" of (tile x - CAMERA X)) > (CLONE COUNT X * 16)] then:
+        if [tile x < CAMERA X] then:
+          loop tile x CLONE COUNT X
+
+        else:
+          loop tile x (0 - CLONE COUNT X)
+
+
+      if [("abs" of (tile y - CAMERA Y)) > (CLONE COUNT Y * 16)] then:
+        if [tile y < CAMERA Y] then:
+          loop tile y CLONE COUNT Y
+
+        else:
+          loop tile y (0 - CLONE COUNT Y)
+
+
+      if [[tile index < 1] or [tile index > (length of "TILE GRID")]] then:
+        set "tile" to 3
+
+      else:
+        set "tile" to (item tile index of "TILE GRID")
+
+
+    switch costume to A
+    go to x: (tile x - CAMERA X) y: (tile y - CAMERA Y)
+    if [tile < 2] then:
+      set "tile" to 2
+
+    else:
+
+    switch costume to (item tile of "_TILE MAP")
+
+  def "loop tile x tile skip":
+    change "tile x" by (("tile skip") * 32)
+    change "tile index" by (("tile skip") * GRID HEIGHT)
+
+  def "loop tile y tile skip":
+    change "tile y" by (("tile skip") * 32)
+    change "tile index" by ("tile skip")
+
+  when I receive "clone level tiles":
+    set size to 100 %
+    set "GHOST" effect to 0
+    set "CLONE COUNT X" to 16
+    set "CLONE COUNT Y" to 13
+    setup
+
+  def "editor brush":
+    if [[EDITOR < 1] or [mouse down?]] then:
+      hide
+      set "tile" to 32
+      stop "this script"
+
+    set "tile x" to ((32 * ((none) of Q)) + 16)
+    set "tile y" to ((32 * ((none) of h)) + 16)
+    set "tile" to ((none) of ~)
+    set "GHOST" effect to 25
+    show
+
+  when I receive "LEVEL - Done Loading...":
+    if [tile index > ] then:
+      set "tile index" to (1 + ("floor" of (tile y / 32)))
+      change "tile index" by (GRID HEIGHT * ("floor" of (tile x / 32)))
+
+
+  def "transition out x y":
+    repeat 15:
+      switch costume to :
+      change x by (("x") * 0.02)
+      change y by (("y") * 0.02)
+      switch costume to (item tile of "_TILE MAP")
+      change "GHOST" effect by (100 / 15)
+
+    set x to ("x")
+    set y to ("y")
+
+  when I receive "TRANSITION - IN":
+
+  def "transition - in x y":
+    set x to (("x") * ("10 ^" of (("log" of 1.02) * 15)))
+    set y to (("y") * ("10 ^" of (("log" of 1.02) * 15)))
+    repeat 15:
+      switch costume to B
+      change x by (("x") * -0.02)
+      change y by (("y") * -0.02)
+      switch costume to (item tile of "_TILE MAP")
+      change "GHOST" effect by (-100 / 15)
+
+    set x to ("x")
+    set y to ("y")
+
+  transition - in (x position) (y position):
+    transition - in (x position) (y position)
+
+  when I receive "delete level tiles":
+    delete this clone
+
+  set "COLOR" effect to 60:
+    set "COLOR" effect to 60
+    set "BRIGHTNESS" effect to -20
+
+  set "COLOR" effect to -37:
+    set "COLOR" effect to -37
+    set "BRIGHTNESS" effect to -12
+
+  def "Order Sprite by z position":
+    set "i" to 1
+    repeat until [not [("z position") < (item i of "Z ORDER")]]:
+      change "i" by 1
+
+    insert ("z position") at i of "Z ORDER"
+    go forward "forward" (i - 1) layers
+
+  when I receive "Order Sprites":
+    Order Sprite by -200
+
+
+Cubes
+  def "get tile at x: x y: y dir dir":
+    set "tile grid x" to ("floor" of (("x") / 32))
+    set "tile grid y" to ("floor" of (("y") / 32))
+    set "tile index" to ((1 + tile grid y) + (tile grid x * GRID HEIGHT))
+    if [tile grid y < 0] then:
+      set "tile" to 
+      set "tile shape" to 
+      stop "this script"
+
+    set "offset" to tile index
+    if [(("x") mod 32) < 16] then:
+      change "offset" by ( - GRID HEIGHT)
+
+    if [(("y") mod 32) < 16] then:
+      change "offset" by -1
+
+    repeat 2:
+      repeat 2:
+        set "tile" to (item offset of "CUBE GRID")
+        if [[tile > ] and [not [tile = object item #]]] then:
+          if [("abs" of (("x") - (item tile of "CUBE X"))) < 15.999] then:
+            if [("abs" of (("y") - (item tile of "CUBE Y"))) < 15.999] then:
+              set "tile" to (0 - tile)
+              set "tile shape" to #
+              stop "this script"
+
+
+
+        change "offset" by 1
+
+      change "offset" by (GRID HEIGHT - 2)
+
+    set "tile" to (item tile index of "TILE GRID")
+    set "tile shape" to (item tile of "TILE SHAPE")
+
+  def "fix collision at point x: x y: y part: part":
+    get tile at x: ("x") y: ("y") dir 
+    if [[tile shape = ] or [tile shape = L]] then:
+      stop "this script"
+
+    set "mod x" to (("x") mod 32)
+    set "mod y" to (("y") mod 32)
+    if [tile shape contains =?] then:
+      set "solid" to 10
+      set "tile shape" to #
+
+    if [not [tile shape contains #?]] then:
+      stop "this script"
+
+    set "solid" to 10
+    if [tile < 0] then:
+      set "mod x" to (item (0 - tile) of "CUBE X")
+      set "mod y" to (item (0 - tile) of "CUBE Y")
+
+    else:
+      set "mod x" to ((tile grid x * 32) + 16)
+      set "mod y" to ((tile grid y * 32) + 16)
+
+    if [fix dy < 0] then:
+      set "y" to (mod y + 32)
+
+    if [fix dx < 0] then:
+      set "x" to (mod x + (16 + width))
+
+    if [fix dy > 0] then:
+      set "y" to (mod y - 32)
+
+    if [fix dx > 0] then:
+      set "x" to (mod x - (16 + width))
+
+
+  def "fix collision in direction dx: dx dy: dy":
+    set "fix dx" to ("dx")
+    set "fix dy" to ("dy")
+    set "solid" to 
+    if [("dx") = 0] then:
+      if [("dy") > 0] then:
+        fix collision at point x: (x - width) y: (y + (height + -TINY)) part: 
+        fix collision at point x: (x + (width + -TINY)) y: (y + (height + -TINY)) part: 
+
+      else:
+        fix collision at point x: (x - width) y: (y - height) part: feet
+        fix collision at point x: (x + (width + -TINY)) y: (y - height) part: feet
+
+
+    else:
+      if [("dx") > 0] then:
+        fix collision at point x: (x + (width + -TINY)) y: (y - height) part: feet
+        fix collision at point x: (x + (width + -TINY)) y: (y + (height + -TINY)) part: 
+
+      else:
+        fix collision at point x: (x - width) y: (y - height) part: feet
+        fix collision at point x: (x - width) y: (y + (height + -TINY)) part: 
+
+
+
+  def "move sprite x":
+    change "x" by speed x
+    fix collision in direction dx: speed x dy: 0
+    if [solid > 0] then:
+      set "speed x" to 0
+      turn right 180 degrees
+
+
+  def "move sprite y":
+    change "y" by speed y
+    change "falling" by 1
+    fix collision in direction dx: 0 dy: speed y
+    if [solid > 0] then:
+      if [falling > 4] then:
+        if [type = Cube Heavy] then:
+          start sound S
+
+        else:
+          if [type = Cube Bubble] then:
+            start sound T
+
+          else:
+            start sound $
+
+
+
+      if [not [speed y > 0]] then:
+        set "falling" to 0
+
+      else:
+        set "jumping" to 99
+
+      set "speed y" to 0
+
+
+  def "paint sprite":
+    switch costume to g
+    go to x: (x - CAMERA X) y: (y - CAMERA Y)
+    if [EDITOR > 0] then:
+      set "group" to (item object item # of "CUBE GROUP")
+      if [[group > 0] and [((none) of 2) = group]] then:
+        if [((timer) mod 0.6) > 0.3] then:
+          set "BRIGHTNESS" effect to 25
+
+        else:
+          set "BRIGHTNESS" effect to 0
+
+
+      else:
+        set "BRIGHTNESS" effect to 0
+
+
+    switch costume to costume
+
+  when I receive "position tiles":
+    if [type > ] then:
+      paint sprite
+
+
+  when I receive "move enemy":
+    if [[EDITOR > 0] or [type = ]] then:
+      stop "this script"
+
+    if [type = pop] then:
+      change "frame" by 1
+      change size by (22 - frame)
+      change "GHOST" effect by 6
+      if [frame > 20] then:
+        delete this clone
+
+      stop "this script"
+
+    if [(item object item # of "CUBE WEIGHT") > 999] then:
+      stop "this script"
+
+    Do Cube
+
+  def "spawn type tile type":
+    clear graphic effects
+    set "frame" to 
+    if [[("tile type") > 3] and [("tile type") < 11]] then:
+      Set Type Cube costume (("tile type") - 2) width 16 height 16 weight 10
+
+    if [("tile type") = 11] then:
+      if [EDITOR > 0] then:
+        Set Type Player costume 9 width 16 height 16 weight 
+
+      else:
+        set "PLAYER EID" to object item #
+
+
+    if [("tile type") = 15] then:
+      Set Type Cube Bubble costume 11 width 16 height 16 weight 0
+
+    if [("tile type") = 16] then:
+      Set Type Cube Heavy costume 12 width 16 height 16 weight 999
+
+    if [("tile type") = 35] then:
+      Set Type Lift costume 14 width 16 height 16 weight 1000
+
+    if [("tile type") = 38] then:
+      Set Type Lift Pressure costume 15 width 16 height 16 weight 1000
+
+    if [("tile type") = 40] then:
+      Set Type Pressure costume 17 width 16 height 16 weight 1000
+
+    if [("tile type") = 41] then:
+      Set Type Glue costume 19 width 16 height 16 weight 1000
+
+
+  when I receive "LEVEL - Done Loading...":
+    broadcast ENTITY - clear
+    broadcast ENTITY - setup
+
+  when I receive "ENTITY - clear":
+    delete this clone
+
+  when I receive "ENTITY - setup":
+    Spawn Loop
+
+  def "Spawn Loop":
+    delete all of "GROUP ACTIVE"
+    delete all of "CUBE WEIGHT"
+    delete all of "CUBE ACTION"
+    delete all of "CUBE GRID"
+    delete all of "CUBE X"
+    delete all of "CUBE Y"
+    repeat (length of "TILE GRID"):
+      add  to "CUBE GRID"
+
+    set "object item #" to 1
+    repeat (length of "CUBE IDX"):
+      add  to "CUBE WEIGHT"
+      add  to "CUBE ACTION"
+      add  to "CUBE X"
+      add  to "CUBE Y"
+      set "spawn index" to (item object item # of "CUBE IDX")
+      replace item spawn index of "CUBE GRID" with object item #
+      change "object item #" by 1
+
+    set "spawn index" to (length of "CUBE GRID")
+    repeat (length of "CUBE GRID"):
+      set "object item #" to (item spawn index of "CUBE GRID")
+      if [object item # > ] then:
+        spawn type (item object item # of "CUBE TYPE")
+        hide
+
+      change "spawn index" by -1
+
+    set "object item #" to 
+    set "type" to 
+
+  def "Set Type type costume costume width width height height weight weight":
+    set "type" to ("type")
+    set "costume" to ("costume")
+    set "width" to ("width")
+    set "height" to ("height")
+    set "x" to ("floor" of ((spawn index - 1) / GRID HEIGHT))
+    set "y" to ((spawn index - 1) mod GRID HEIGHT)
+    set "x" to ((x * 32) + 16)
+    set "y" to ((y * 32) + height)
+    replace item object item # of "CUBE WEIGHT" with ("weight")
+    replace item object item # of "CUBE X" with x
+    replace item object item # of "CUBE Y" with y
+    set "group" to (item object item # of "CUBE GROUP")
+    repeat (group - (length of "GROUP ACTIVE")):
+      add  to "GROUP ACTIVE"
+
+    paint sprite
+    show
+    create clone of l
+    switch costume to ]
+
+  when I start as a clone:
+    replace item spawn index of "CUBE GRID" with object item #
+    if [type contains Lift?] then:
+      set "delay" to 0
+      set "speed y" to -2
+
+
+  def "do falling":
+    change "speed y" by -2
+    if [speed y < -22] then:
+      set "speed y" to -22
+
+    move sprite y
+    replace item object item # of "CUBE Y" with y
+    if [falling = 0] then:
+      set cube action 
+
+    get tile at x: x y: y dir 
+    update grid position
+
+  def "set cube action action":
+    set "action" to ("action")
+    replace item object item # of "CUBE ACTION" with action
+
+  def "Do Match!":
+    add (join cube  costume) to "PARTICLES"
+    add x to "PARTICLES"
+    add y to "PARTICLES"
+    replace item spawn index of "CUBE GRID" with 
+    replace item object item # of "CUBE IDX" with 
+    set "type" to pop
+    set "costume" to 10
+    set "frame" to 0
+    go to "front" layer
+    go forward "backward" LAYERS - BACKGROUND layers
+
+  when I receive "green flag":
+    set size to 100 %
+    point in direction 90
+    hide
+    go to "front" layer
+    go forward "backward" LAYERS - BACKGROUND layers
+    set "type" to 
+    set "speed x" to 0
+    set "speed y" to 0
+    set "action" to 
+
+  def "Do Cube":
+    if [not [action = (item object item # of "CUBE ACTION")]] then:
+      set "action" to (item object item # of "CUBE ACTION")
+      if [action = match] then:
+        Do Match!
+        stop "this script"
+
+      if [action = push] then:
+        start sound @
+        set "spawn index" to (item object item # of "CUBE IDX")
+        set "speed x" to (PUSH DX * PLAYER DIR)
+        set "frame" to 0
+
+
+    if [not [y = (item object item # of "CUBE Y")]] then:
+      set "y" to (item object item # of "CUBE Y")
+      set "spawn index" to (item object item # of "CUBE IDX")
+
+    if [action = lift] then:
+      set "action" to (item object item # of "CUBE ACTION")
+      stop "this script"
+
+    if [action = falling] then:
+      do falling
+      stop "this script"
+
+    if [action = push] then:
+      if [[((round PUSHING) mod 32) = 0] and [PUSH DX < 1]] then:
+        set "speed x" to 0
+        set "x" to (round x)
+        set cube action 
+
+      else:
+        set "speed x" to ((speed x / ("abs" of speed x)) * PUSH DX)
+        change "x" by speed x
+        if [((round PUSHING) mod 32) = 0] then:
+          set "x" to (round x)
+          set cube action 
+
+        else:
+          get obj grid position of x y for object item #
+          update grid position
+
+        replace item object item # of "CUBE X" with x
+        stop "this script"
+
+
+    get tile at x: (x - 16) y: (y - 16.01) dir 2
+    if [not [tile shape = #]] then:
+      get tile at x: (x + (16 + -TINY)) y: (y - 16.01) dir 2
+      if [not [tile shape = #]] then:
+        set cube action falling
+        set "speed y" to 0
+        do falling
+
+
+
+  def "Do Lift":
+    if [[type contains pressure?] or [group > 0]] then:
+      if [type contains pressure?] then:
+        get tile at x: (x - 15.9) y: (y + 17) dir 0
+        if [not [tile shape = #]] then:
+          get tile at x: (x + 15.9) y: (y + 17) dir 0
+
+        Set Triggered [tile shape = #]
+
+      else:
+        set "active" to (item group of "GROUP ACTIVE")
+
+      if [active > 0] then:
+        if [not [speed y > 0]] then:
+          set "delay" to -25
+          set "speed y" to 2
+
+        if [type contains pressure?] then:
+          set "costume" to 16
+
+
+      else:
+        if [not [speed y < 0]] then:
+          set "delay" to -25
+          set "speed y" to -2
+
+        if [type contains pressure?] then:
+          set "costume" to 15
+
+
+      if [delay < 0] then:
+        change "delay" by 1
+        stop "this script"
+
+      else:
+        set "delay" to 0
+
+
+    if [delay > 60] then:
+      set "speed y" to ( - speed y)
+      set "delay" to 0
+
+    change "y" by speed y
+    if [speed y > 0] then:
+      get just tile at x: x y: (y + (16 + -TINY))
+
+    else:
+      get tile at x: (x - 15.9) y: (y - 16) dir 2
+      if [not [tile shape = #]] then:
+        get tile at x: (x + 15.9) y: (y - 16) dir 2
+
+
+    if [tile shape = |] then:
+      if [not [speed y > 0]] then:
+        set "delay" to 0
+
+      Stack xy: x y object item #
+
+    else:
+      change "y" by ( - speed y)
+      set cube action 
+      set "tile index" to spawn index
+      change "delay" by 1
+
+    set "spawn index" to (item object item # of "CUBE IDX")
+    set "y" to (item object item # of "CUBE Y")
+    if [delay = 0] then:
+      if [speed y > 0] then:
+        change "frame" by 1
+
+      else:
+        change "frame" by -1
+
+
+    set "frame" to 0
+
+  when I receive "move lifts":
+    if [[EDITOR > 0] or [type = ]] then:
+      stop "this script"
+
+    if [type contains lift?] then:
+      Do Lift
+      stop "this script"
+
+    if [type contains pressure?] then:
+      Do Presure
+      stop "this script"
+
+
+  def "get just tile at x: x y: y":
+    set "tile grid x" to ("floor" of (("x") / 32))
+    set "tile grid y" to ("floor" of (("y") / 32))
+    set "tile index" to ((1 + tile grid y) + (tile grid x * GRID HEIGHT))
+    if [tile grid y < 0] then:
+      set "tile" to 
+      set "tile shape" to 
+
+    else:
+      set "tile" to (item tile index of "TILE GRID")
+      set "tile shape" to (item tile of "TILE SHAPE")
+
+
+  def "Stack xy: x y obj #":
+    delete all of "STACK"
+    delete all of "STACK 2"
+    if [speed y > 0] then:
+      Stack Up xy: ("x") ("y") ("obj #")
+      repeat (length of "STACK"):
+        set "obj #" to (item last of "STACK")
+        set "ty" to (item last of "STACK 2")
+        get obj grid position of (item obj # of "CUBE X") ty for obj #
+        replace item obj # of "CUBE Y" with ty
+        set "ty" to (item obj # of "CUBE IDX")
+        if [not [ty = tile index]] then:
+          if [(item tile index of "CUBE GRID") > ] then:
+            ​​error​​ Stack xy - Moved into occupied cell
+            ​​log​​ obj #
+
+          clear cube cell at ty if is obj #
+          replace item obj # of "CUBE IDX" with tile index
+          replace item tile index of "CUBE GRID" with obj #
+
+        delete last of "STACK"
+        delete last of "STACK 2"
+
+      if [(length of "STACK 2") > 0] then:
+        set cube action 
+        change "delay" by 1
+
+      else:
+        set "delay" to 0
+
+
+    else:
+      Stack Down xy: ("x") ("y") ("obj #")
+
+    set "obj #" to ("obj #")
+
+  def "Stack Up xy: x y obj #":
+    if ["STACK" contains obj #?] then:
+      stop "this script"
+
+    add ("obj #") to "STACK"
+    add ("y") to "STACK 2"
+    if [(item ("obj #") of "CUBE ACTION") = push] then:
+      delete all of "STACK"
+      stop "this script"
+
+    if [(item ("obj #") of "CUBE WEIGHT") > 999] then:
+      if [not [("obj #") = object item #]] then:
+        delete all of "STACK"
+        stop "this script"
+
+
+    get tile at x: (("x") - 15.99) y: (("y") + 15.99) dir 0
+    if [tile shape = #] then:
+      if [tile > 0] then:
+        delete all of "STACK"
+        stop "this script"
+
+      set "obj #" to ( - tile)
+      Stack Up xy: (item obj # of "CUBE X") (("y") + 32) obj #
+      if [(length of "STACK") = 0] then:
+        stop "this script"
+
+
+    get tile at x: (("x") + 15.99) y: (("y") + 15.99) dir 0
+    if [tile shape = #] then:
+      if [tile > 0] then:
+        delete all of "STACK"
+        stop "this script"
+
+      set "obj #" to ( - tile)
+      Stack Up xy: (item obj # of "CUBE X") (("y") + 32) obj #
+      if [(length of "STACK") = 0] then:
+        stop "this script"
+
+
+
+  def "Stack Down xy: x y obj #":
+    if ["STACK" contains ("obj #")?] then:
+      stop "this script"
+
+    if [(item ("obj #") of "CUBE WEIGHT") > 999] then:
+      if [not [("obj #") = object item #]] then:
+        stop "this script"
+
+
+    add ("obj #") to "STACK"
+    add ("y") to "STACK 2"
+    get tile at x: (("x") - 15.99) y: (("y") - 15.99) dir 0
+    if [tile shape = #] then:
+      stop "this script"
+
+    get tile at x: (("x") + 15.99) y: (("y") - 15.99) dir 0
+    if [tile shape = #] then:
+      stop "this script"
+
+    replace item ("obj #") of "CUBE Y" with ("y")
+    set "ty" to (item ("obj #") of "CUBE IDX")
+    get obj grid position of ("x") ("y") for ("obj #")
+    if [not [ty = tile index]] then:
+      if [(item tile index of "CUBE GRID") > ] then:
+        ​​error​​ Stack xy - Moved into occupied cell
+        ​​log​​ ("obj #")
+
+      clear cube cell at ty if is ("obj #")
+      replace item ("obj #") of "CUBE IDX" with tile index
+      replace item tile index of "CUBE GRID" with ("obj #")
+
+    get tile at x: (("x") - 15.99) y: (("y") + (16.01 - speed y)) dir 1
+    if [tile contains -?] then:
+      Stack Down xy: (item ( - tile) of "CUBE X") (("y") + 32) ( - tile)
+
+    get tile at x: (("x") + 15.99) y: (("y") + (16.01 - speed y)) dir 1
+    if [tile contains -?] then:
+      Stack Down xy: (item ( - tile) of "CUBE X") (("y") + 32) ( - tile)
+
+
+  def "get obj grid position of x y for id":
+    if [("id") = PLAYER EID] then:
+      set "ox" to ((none) of J)
+
+    else:
+      set "ox" to ("x")
+
+    set "tile grid x" to ("floor" of (ox / 32))
+    set "tile grid y" to ("floor" of (("y") / 32))
+    set "tile index" to ((1 + tile grid y) + (tile grid x * GRID HEIGHT))
+
+  def "Order Sprite by z position":
+    set "i" to 1
+    repeat until [not [("z position") < (item i of "Z ORDER")]]:
+      change "i" by 1
+
+    insert ("z position") at i of "Z ORDER"
+    go forward "forward" (i - 1) layers
+
+  when I receive "Order Sprites":
+    Order Sprite by -600
+
+  def "Do Presure":
+    get tile at x: (x - 4) y: (y + 17) dir 0
+    if [not [tile shape = #]] then:
+      get tile at x: (x + 4) y: (y + 17) dir 0
+
+    if [group < 1] then:
+      stop "this script"
+
+    Set Triggered [tile shape = #]
+    if [active > 0] then:
+      set "costume" to 18
+
+    else:
+      set "costume" to 17
+
+
+  def "clear cube cell at idx if is obj id":
+    if [(item ("idx") of "CUBE GRID") = ("obj id")] then:
+      replace item ("idx") of "CUBE GRID" with 
+
+
+  def "update grid position":
+    if [not [tile index = spawn index]] then:
+      if [(item tile index of "CUBE GRID") > ] then:
+        ​​error​​ Entity moved into occupied cell
+        ​​log​​ object item #
+        ​​log​​ tile index
+
+      clear cube cell at spawn index if is object item #
+      set "spawn index" to tile index
+      replace item spawn index of "CUBE GRID" with object item #
+      replace item object item # of "CUBE IDX" with spawn index
+
+
+  def "Set Triggered triggered?":
+    if [group > 0] then:
+      set "active" to (item group of "GROUP ACTIVE")
+
+    if [["triggered?"] = triggered] then:
+      stop "this script"
+
+    set "triggered" to ["triggered?"]
+    if ["triggered?"] then:
+      change "active" by 1
+
+    else:
+      change "active" by -1
+
+    replace item group of "GROUP ACTIVE" with active
+
+
+Cogs
+  def "paint sprite":
+    set "ny" to (item object item # of "CUBE Y")
+    if [ny > y] then:
+      change "frame" by 1
+      set "costume" to (3 + (("floor" of frame) mod 6))
+
+    else:
+      if [ny < y] then:
+        change "frame" by -1
+        set "costume" to (3 + (("floor" of frame) mod 6))
+
+      else:
+        if [[group > 0] and [(item group of "GROUP ACTIVE") < 1]] then:
+          set "costume" to 2
+
+        else:
+          if [(item object item # of "CUBE ACTION") = disabled] then:
+            set "costume" to 2
+
+          else:
+            change "frame" by 0.1
+            set "costume" to (2 + (("floor" of frame) mod 2))
+
+
+
+
+    set "y" to ny
+    switch costume to N
+    go to x: ((item object item # of "CUBE X") - CAMERA X) y: (y - CAMERA Y)
+    switch costume to costume
+
+  when I receive "position tiles":
+    if [type > ] then:
+      paint sprite
+
+
+  def "spawn type tile type":
+    set "frame" to 
+    if [[("tile type") = 35] or [("tile type") = 38]] then:
+      Set Type Lift costume 14 width 16 height 16 weight 999
+
+
+  when I receive "LEVEL - Done Loading...":
+    broadcast ENTITY - clear
+    broadcast ENTITY - setup
+
+  when I receive "ENTITY - clear":
+    delete this clone
+
+  when I receive "ENTITY - setup":
+    Spawn Loop
+
+  def "Spawn Loop":
+    set "object item #" to 1
+    repeat (length of "CUBE IDX"):
+      set "type" to (item object item # of "CUBE TYPE")
+      spawn type type
+      change "object item #" by 1
+
+    set "object item #" to 
+    set "type" to 
+
+  def "Set Type type costume costume width width height height weight weight":
+    set "type" to ("type")
+    set "costume" to 2
+    set "group" to (item object item # of "CUBE GROUP")
+    paint sprite
+    show
+    create clone of `
+    hide
+
+  when I receive "green flag":
+    set size to 100 %
+    point in direction 90
+    hide
+    go to "front" layer
+    go forward "backward" LAYERS - BACKGROUND layers
+    set "type" to 
+
+  def "Order Sprite by z position":
+    set "i" to 1
+    repeat until [not [("z position") < (item i of "Z ORDER")]]:
+      change "i" by 1
+
+    insert ("z position") at i of "Z ORDER"
+    go forward "forward" (i - 1) layers
+
+  when I receive "Order Sprites":
+    Order Sprite by -650
+
+
+Editor
+  def "generate level":
+    delete all of "TILE GRID"
+    delete all of "CUBE IDX"
+    delete all of "CUBE TYPE"
+    delete all of "CUBE GROUP"
+    add wall column
+    repeat (GRID WIDTH - 3):
+      add boxed column
+
+    add wall column
+    add wall column
+    fix all
+
+  def "add wall column":
+    repeat GRID HEIGHT:
+      add 3 to "TILE GRID"
+
+
+  def "add boxed column":
+    repeat 5:
+      add 3 to "TILE GRID"
+
+    repeat (GRID HEIGHT - 6):
+      add 2 to "TILE GRID"
+
+    add 3 to "TILE GRID"
+
+  when I receive "generate level":
+    set "EDITOR" to 0
+    set "LEVEL #" to 1
+    delete all of "TILE GRID"
+    broadcast LEVEL - Load and wait
+    set "brush" to 0
+    set "chosen brush" to 10
+    if [(length of "TILE GRID") = 0] then:
+      set "GRID WIDTH" to 16
+      set "GRID HEIGHT" to 12
+      generate level
+
+
+  when I receive "move player":
+    if [EDITOR < 1] then:
+      stop "this script"
+
+    get tile at x: ((mouse x) + CAMERA X) y: ((mouse y) + CAMERA Y)
+    if [not [mouse down?]] then:
+      set "brush" to 0
+      delete all of "edited indexes"
+      stop "this script"
+
+    if [(item chosen brush of "tile keymap") = 9] then:
+      Paint Entity
+      stop "this script"
+
+    Paint Tile tile index
+
+  def "get tile at x: x y: y":
+    set "tile grid x" to ("floor" of (("x") / 32))
+    set "tile grid y" to ("floor" of (("y") / 32))
+    set "tile index" to ((1 + tile grid y) + (tile grid x * GRID HEIGHT))
+    set "tile" to (item tile index of "TILE GRID")
+
+  when "1" key pressed:
+    next brush 1
+
+  when "2" key pressed:
+    next brush 2
+
+  when "0" key pressed:
+    if [EDITOR > 0] then:
+      if [(item # of 11 in "CUBE TYPE") = 0] then:
+        go to ,
+        say You must place a player spawn point for 2 seconds
+        set "chosen brush" to 11
+        stop "this script"
+
+      broadcast LEVEL - STOP!!! and wait
+      broadcast LEVEL - Save and wait
+      set "EDITOR" to 0
+      hide variable "LEVEL #"
+      broadcast LEVEL - Done Loading... and wait
+      broadcast LEVEL - Start Game Loop - Respawn
+
+    else:
+      broadcast LEVEL - STOP!!! and wait
+      set "EDITOR" to 1
+      set "IS MOBILE" to 
+      show variable "LEVEL #"
+      broadcast LEVEL - Load and wait
+      broadcast LEVEL - Start Game Loop
+
+
+  def "next brush key":
+    repeat (length of "tile keymap"):
+      if [chosen brush < (length of "tile keymap")] then:
+        change "chosen brush" by 1
+
+      else:
+        set "chosen brush" to 1
+
+      if [(item chosen brush of "tile keymap") = ("key")] then:
+        set "tile group" to (item chosen brush of "TILE GROUPS")
+        if [[auto < 1] or [tile group = ]] then:
+          stop "this script"
+
+        if [(item # of tile group in "TILE GROUPS") = chosen brush] then:
+          stop "this script"
+
+        if [(item chosen brush of "tile recipes") = ] then:
+          stop "this script"
+
+
+
+
+  when "3" key pressed:
+    next brush 3
+
+  when "4" key pressed:
+    next brush 4
+
+  when "e" key pressed:
+    set "obj #" to (item # of tile index in "CUBE IDX")
+    if [obj # > 0] then:
+      set "chosen brush" to (item obj # of "CUBE TYPE")
+      set "brush group" to (item obj # of "CUBE GROUP")
+
+    else:
+      set "chosen brush" to tile
+      set "brush group" to 
+
+
+  when "l" key pressed:
+    if [EDITOR < 1] then:
+      stop "this script"
+
+    ask (join Enter Level Number (Current  (join LEVEL # ))) and wait
+    if [(round (answer)) < 1] then:
+      stop "this script"
+
+    broadcast LEVEL - STOP!!! and wait
+    broadcast LEVEL - Save and wait
+    set "LEVEL #" to (round (answer))
+    broadcast LEVEL - Load and wait
+    broadcast LEVEL - Start Game Loop - Respawn
+
+  when "r" key pressed:
+    if [EDITOR < 1] then:
+      broadcast Restart Level
+      stop "this script"
+
+    ask Reset Level - Are you sure? [Y|N] and wait
+    if [not [(answer) = Y]] then:
+      stop "this script"
+
+    broadcast LEVEL - STOP!!! and wait
+    ask (join Enter Level Width (Current  (join GRID WIDTH ))) and wait
+    if [not [(answer) = ]] then:
+      set "GRID WIDTH" to (answer)
+
+    ask (join Enter Level Height (Current  (join GRID HEIGHT ))) and wait
+    if [not [(answer) = ]] then:
+      set "GRID HEIGHT" to (answer)
+
+    generate level
+    broadcast LEVEL - Done Loading... and wait
+    broadcast LEVEL - Start Game Loop - Respawn
+
+  when "9" key pressed:
+    next brush 9
+
+  def "Paint Entity":
+    if [brush > 0] then:
+      stop "this script"
+
+    set "brush" to chosen brush
+    set "found index" to (item # of tile index in "CUBE IDX")
+    if [found index > 0] then:
+      delete found index of "CUBE IDX"
+      delete found index of "CUBE TYPE"
+      delete found index of "CUBE GROUP"
+
+    else:
+      if [brush = 11] then:
+        set "found index" to (item # of brush in "CUBE TYPE")
+        if [found index > 0] then:
+          delete found index of "CUBE IDX"
+          delete found index of "CUBE TYPE"
+          delete found index of "CUBE GROUP"
+
+
+      add tile index to "CUBE IDX"
+      add brush to "CUBE TYPE"
+      add brush group to "CUBE GROUP"
+
+    broadcast ENTITY - clear
+    broadcast ENTITY - setup
+
+  def "Paint Tile tile idx":
+    if [brush = 0] then:
+      if [tile = chosen brush] then:
+        set "brush" to 2
+
+      else:
+        set "brush" to chosen brush
+        if [auto > 0] then:
+          set "tile group" to (item chosen brush of "TILE GROUPS")
+          if [tile group > 0] then:
+            if [tile group = (item tile of "TILE GROUPS")] then:
+              set "brush" to 2
+
+
+
+
+
+    replace item ("tile idx") of "TILE GRID" with brush
+    if [auto > 0] then:
+      if [not ["edited indexes" contains ("tile idx")?]] then:
+        add tile index to "edited indexes"
+
+      Fix costume at ("tile idx")
+      Fix costume at (("tile idx") + 1)
+      Fix costume at (("tile idx") + GRID HEIGHT)
+      Fix costume at (("tile idx") - 1)
+      Fix costume at (("tile idx") - GRID HEIGHT)
+
+
+  def "Fix costume at idx":
+    if (none) then:
+      if [not ["edited indexes" contains ("idx")?]] then:
+        stop "this script"
+
+
+    set "tile" to (item ("idx") of "TILE GRID")
+    if [(item tile of "tile recipes") = ] then:
+      stop "this script"
+
+    set "tile group" to (item tile of "TILE GROUPS")
+    if [tile group < 1] then:
+      stop "this script"
+
+    set "recipe" to 
+    Build recipe (("idx") + 1)
+    Build recipe (("idx") + GRID HEIGHT)
+    Build recipe (("idx") - 1)
+    Build recipe (("idx") - GRID HEIGHT)
+    set "tile" to 1
+    repeat (length of "TILE GROUPS"):
+      if [(item tile of "TILE GROUPS") = tile group] then:
+        if [(item tile of "tile recipes") contains recipe?] then:
+          replace item ("idx") of "TILE GRID" with tile
+          stop "this script"
+
+
+      change "tile" by 1
+
+
+  def "Build recipe edge index":
+    if (none) then:
+      if [not ["edited indexes" contains ("edge index")?]] then:
+        set "recipe" to (join recipe 0)
+        stop "this script"
+
+
+    if [[("edge index") < 1] or [("edge index") > (length of "TILE GRID")]] then:
+      set "edge tile" to 3
+
+    else:
+      set "edge tile" to (item ("edge index") of "TILE GRID")
+
+    if [tile group = (item edge tile of "TILE GROUPS")] then:
+      set "recipe" to (join recipe 1)
+
+    else:
+      set "recipe" to (join recipe 0)
+
+
+  when "q" key pressed:
+    if (none) then:
+      fix all
+
+    else:
+      set "auto" to (1 - auto)
+
+
+  when I receive "Restart Level":
+    set "TRANSITION TO" to LEVEL #
+    broadcast Transition Loop
+
+  def "fix all":
+    set "tile index" to 1
+    repeat (length of "TILE GRID"):
+      Fix costume at tile index
+      change "tile index" by 1
+
+
+  def "translate dx dy":
+    set "offset" to ((("dx") * GRID HEIGHT) + ("dy"))
+    if [offset > 0] then:
+      repeat offset:
+        insert (item last of "TILE GRID") at 1 of "TILE GRID"
+        delete last of "TILE GRID"
+
+
+    else:
+      repeat ( - offset):
+        add (item 1 of "TILE GRID") to "TILE GRID"
+        delete 1 of "TILE GRID"
+
+
+    set "obj #" to 1
+    repeat (length of "CUBE IDX"):
+      set "tile index" to (item obj # of "CUBE IDX")
+      replace item obj # of "CUBE IDX" with (tile index + offset)
+      change "obj #" by 1
+
+    broadcast ENTITY - clear
+    broadcast ENTITY - setup
+
+  translate 0 -1:
+    translate 0 -1
+
+  def "add row":
+    set "tile index" to 0
+    repeat GRID WIDTH:
+      change "tile index" by (GRID HEIGHT + 1)
+      insert 3 at tile index of "TILE GRID"
+
+    set "obj #" to 1
+    repeat (length of "CUBE IDX"):
+      set "tile index" to (item obj # of "CUBE IDX")
+      set "offset" to ("floor" of ((tile index - 1) / GRID HEIGHT))
+      replace item obj # of "CUBE IDX" with (tile index + offset)
+      change "obj #" by 1
+
+    change "GRID HEIGHT" by 1
+    fix all
+    broadcast ENTITY - clear
+    broadcast ENTITY - setup
+    broadcast delete level tiles
+    broadcast clone level tiles
+
+  add row:
+    add row
+
+  when "g" key pressed:
+    if [EDITOR < 1] then:
+      stop "this script"
+
+    ask Enter Group Number and wait
+    if [not [("abs" of (answer)) = (answer)]] then:
+      set "brush group" to 
+      hide variable "brush group"
+      stop "this script"
+
+    if [(answer) > 0] then:
+      show variable "brush group"
+      set "brush group" to (answer)
+
+    else:
+      hide variable "brush group"
+      set "brush group" to 
+
+
+  when "space" key pressed:
+    if [EDITOR < 1] then:
+      stop "this script"
+
+    get tile at x: ((mouse x) + CAMERA X) y: ((mouse y) + CAMERA Y)
+    set "found index" to (item # of tile index in "CUBE IDX")
+    if [found index > 0] then:
+      replace item found index of "CUBE GROUP" with brush group
+
+
+  when I receive "LEVEL - Start Game Loop":
+    set "brush group" to 
+    hide variable "brush group"
+
+  when I receive "LEVEL - Start Game Loop - Respawn":
+    set "brush group" to 
+    hide variable "brush group"
+
+
+Level Store
+  def "write value value delimiter letter":
+    set "encoded" to (join encoded (join ("value") ("letter")))
+
+  def "save level level #":
+    set "encoded" to 
+    write value 1 delimiter _
+    Save - Tile Grid
+    Save - Objects
+    repeat (("level #") - (length of "_level store")):
+      add  to "_level store"
+
+    replace item ("level #") of "_level store" with encoded
+
+  def "load level level #":
+    set "encoded" to (item ("level #") of "_level store")
+    set "read index" to 1
+    read value
+    if [not [value = 1]] then:
+      stop "this script"
+
+    Load - Tile Grid
+    Load - Objects
+
+  def "read letter":
+    set "letter" to (letter read index of encoded)
+    change "read index" by 1
+
+  def "read value":
+    set "value" to 
+    read letter
+    repeat until [[letter > 9] or [letter = ]]:
+      set "value" to (join value letter)
+      read letter
+
+
+  when I receive "LEVEL - Save":
+    save level LEVEL #
+
+  when I receive "LEVEL - Load":
+    load level LEVEL #
+    broadcast LEVEL - Done Loading... and wait
+
+  def "Save - Tile Grid":
+    write value GRID WIDTH delimiter _
+    write value GRID HEIGHT delimiter _
+    set "tile index" to 1
+    set "tile" to (item tile index of "TILE GRID")
+    set "length" to 0
+    repeat GRID HEIGHT:
+      repeat GRID WIDTH:
+        if [[length < 26] and [tile = (item tile index of "TILE GRID")]] then:
+          change "length" by 1
+
+        else:
+          if [tile = 2] then:
+            set "tile" to 
+
+          write value tile delimiter (item length of "a to z")
+          set "tile" to (item tile index of "TILE GRID")
+          set "length" to 1
+
+        change "tile index" by GRID HEIGHT
+
+      change "tile index" by (1 - (GRID WIDTH * GRID HEIGHT))
+
+    write value tile delimiter (item length of "a to z")
+
+  def "Load - Tile Grid":
+    delete all of "TILE GRID"
+    read value
+    set "GRID WIDTH" to value
+    read value
+    set "GRID HEIGHT" to value
+    repeat (GRID WIDTH * GRID HEIGHT):
+      add  to "TILE GRID"
+
+    set "tile index" to 1
+    repeat until [read index > (length of encoded)]:
+      read value
+      if [value = ] then:
+        set "value" to 2
+
+      repeat (item # of letter in "a to z"):
+        replace item tile index of "TILE GRID" with value
+        change "tile index" by GRID HEIGHT
+        if [tile index > (GRID WIDTH * GRID HEIGHT)] then:
+          change "tile index" by (1 - (GRID WIDTH * GRID HEIGHT))
+          if [tile index > GRID HEIGHT] then:
+            stop "this script"
+
+
+
+
+
+  def "Save - Objects":
+    set "row" to 1
+    write value -3 delimiter _
+    write value (length of "CUBE IDX") delimiter _
+    repeat (length of "CUBE IDX"):
+      write value (item row of "CUBE IDX") delimiter _
+      write value (item row of "CUBE TYPE") delimiter _
+      write value (item row of "CUBE GROUP") delimiter _
+      change "row" by 1
+
+
+  def "Load - Objects":
+    delete all of "CUBE IDX"
+    delete all of "CUBE TYPE"
+    delete all of "CUBE GROUP"
+    read value
+    if [value < 0] then:
+      set "typ" to ( - value)
+      read value
+
+    else:
+      set "typ" to 2
+
+    repeat value:
+      read value
+      add value to "CUBE IDX"
+      read value
+      add value to "CUBE TYPE"
+      if [typ > 2] then:
+        read value
+        add value to "CUBE GROUP"
+
+      else:
+        add  to "CUBE GROUP"
+
+
+
+  when green flag clicked:
+    set "max level #" to (length of "_level store")
+    hide
+
+  when "n" key pressed:
+    if [EDITOR < 1] then:
+      stop "this script"
+
+    ask New Level Number: and wait
+    repeat until [(answer) = ]:
+      if [(round (answer)) = (answer)] then:
+        broadcast LEVEL - STOP!!! and wait
+        broadcast LEVEL - Save and wait
+        insert (item LEVEL # of "_level store") at (answer) of "_level store"
+        set "LEVEL #" to (answer)
+        broadcast LEVEL - Load and wait
+        broadcast LEVEL - Start Game Loop - Respawn
+        stop "this script"
+
+      ask New Level Number: and wait
+
+
+
+particles
+  when green flag clicked:
+    delete all of "PARTICLES"
+    set "frame" to 
+    set size to 100 %
+    hide
+
+  when I start as a clone:
+    set "frame" to 1
+    if [type = coin] then:
+      set "speed y" to 12
+      start sound }
+
+    if [type contains cube?] then:
+      point in direction (pick random -180 to 180)
+      set "speed y" to (pick random 1.0 to 4.0)
+      set "speed x" to (speed y * ("sin" of (direction)))
+      set "speed y" to (4 + (speed y * ("cos" of (direction))))
+      switch costume to type
+      set size to (pick random 75 to 140) %
+      set "GHOST" effect to (pick random 0 to 15)
+      Tick - Cube
+
+
+  when I receive "position tiles":
+    if [frame = ] then:
+      Spawn Particles
+      stop "this script"
+
+    if [type contains score?] then:
+      Tick - Score
+      stop "this script"
+
+    if [type contains cube?] then:
+      Tick - Cube
+      stop "this script"
+
+    Tick - Smoke
+
+  def "Tick - Smoke":
+    if [not [frame < 3]] then:
+      delete this clone
+
+    Position with Costume ("floor" of frame)
+    change "frame" by 0.4
+
+  def "Spawn Particles":
+    repeat until [(length of "PARTICLES") = 0]:
+      set "type" to (item 1 of "PARTICLES")
+      set "x" to (item 2 of "PARTICLES")
+      set "y" to (item 3 of "PARTICLES")
+      if [type contains cube?] then:
+        repeat 6:
+          create clone of i
+
+        set "type" to cube 0
+        create clone of v
+        create clone of f
+
+      else:
+        create clone of K
+
+      repeat 3:
+        delete 1 of "PARTICLES"
+
+
+
+  def "Position with Costume costume":
+    switch costume to 1
+    go to x: (x - CAMERA X) y: (y - CAMERA Y)
+    switch costume to ("costume")
+    show
+
+  def "Tick - Score":
+    change "y" by 1
+    Position with Costume type
+    change "frame" by 1
+    if [frame > 60] then:
+      delete this clone
+
+
+  def "Tick - Cube":
+    change "speed y" by -0.5
+    if [frame > 100] then:
+      delete this clone
+
+    change "x" by speed x
+    change "y" by speed y
+    Position with Costume (costume #)
+    change "frame" by 4
+    change "GHOST" effect by 4
+    change size by -2
+
+  def "Order Sprite by z position":
+    set "i" to 1
+    repeat until [not [("z position") < (item i of "Z ORDER")]]:
+      change "i" by 1
+
+    insert ("z position") at i of "Z ORDER"
+    go forward "forward" (i - 1) layers
+
+  when I receive "Order Sprites":
+    Order Sprite by -900
+
+
+Background
+  when green flag clicked:
+    set "LAYERS - BACKGROUND" to 2
+    show
+    switch costume to g
+    set size to 200 %
+    switch costume to T
+    set "sprite width" to (256 * ((size) / 100))
+    set "x" to 0
+    create clone of L
+    change "x" by sprite width
+
+  go to "back" layer:
+    go to "back" layer
+
+  when I receive "position tiles":
+    set "screen x" to ((x - (CAMERA X / 2)) + -20)
+    set x to ((screen x mod (sprite width * 2)) - sprite width)
+    set y to (260 - (CAMERA Y / 2))
+    if (none) then:
+
+    set "BRIGHTNESS" effect to 10
+
+  def "Order Sprite by z position":
+    set "i" to 1
+    repeat until [not [("z position") < (item i of "Z ORDER")]]:
+      change "i" by 1
+
+    insert ("z position") at i of "Z ORDER"
+    go forward "forward" (i - 1) layers
+
+  when I receive "Order Sprites":
+    Order Sprite by -100
+
+
+Sounds
+  when I receive "LEVEL - Start Game Loop":
+    if [EDITOR > 0] then:
+      if [music = 2] then:
+        set "music" to 1
+
+      stop "other scripts in sprite"
+
+    else:
+      if [music < 2] then:
+        broadcast Music Loop
+
+
+
+  when I receive "LEVEL - Start Game Loop - Respawn":
+    if [music < 2] then:
+      broadcast Music Loop
+
+
+  when I receive "mario - lose life":
+    stop "other scripts in sprite"
+
+  when I receive "LEVEL - STOP!!!":
+    if [EDITOR > 0] then:
+      if [music = 2] then:
+        set "music" to 1
+
+      stop "other scripts in sprite"
+
+
+  when I receive "fade in music":
+    repeat 20:
+      change volume by 2.75
+
+
+  when "m" key pressed:
+    broadcast toggle music
+
+  when I receive "Music Loop":
+    set volume to 0 %
+    stop "other scripts in sprite"
+    if [[music > 0] and [EDITOR < 1]] then:
+      set "music" to 2
+      broadcast fade in music
+      forever:
+        play sound 1 until done
+
+
+
+  when green flag clicked:
+    set "music" to 1
+
+  when I receive "toggle music":
+    if [music > 0] then:
+      set "music" to 0
+      stop "other scripts in sprite"
+
+    else:
+      set "music" to 1
+      broadcast Music Loop
+
+
+
+Stick
+  def "Keyboard Controls":
+    set "STICK X" to [(none) or (none)]
+    change "STICK X" by (0 - [(none) or (none)])
+    set "STICK Y" to [(none) or (none)]
+    change "STICK Y" by (0 - [(none) or (none)])
+    if (none) then:
+      change "STICK BUTTON" by 1
+
+    else:
+      set "STICK BUTTON" to 0
+
+
+  def "Stick Activated":
+    go to |
+    switch costume to :
+    create clone of S
+    switch costume to P
+    set "STICK BUTTON" to 
+    repeat until [not [mouse down?]]:
+      Detect Stick Movement
+      if (none) then:
+        Detect Stick Button
+
+
+    broadcast Deactivate Stick
+
+  def "Detect Stick Movement":
+    set "STICK X2" to (((mouse x) - (x position)) / range)
+    set "STICK Y2" to (((mouse y) - (y position)) / range)
+    if [("abs" of STICK X2) > 1] then:
+      if [[("abs" of STICK X2) > 1.1] and [("abs" of STICK Y2) < 0.5]] then:
+        change "STICK BUTTON" by 1
+
+      else:
+        set "STICK BUTTON" to 
+
+      set "STICK X2" to (STICK X2 / ("abs" of STICK X2))
+
+    else:
+      set "STICK BUTTON" to 
+
+    if [("abs" of STICK Y2) > 1] then:
+      set "STICK Y2" to (STICK Y2 / ("abs" of STICK Y2))
+
+    set "deadzone" to 0.2
+    if [("abs" of STICK X2) < deadzone] then:
+      set "STICK X" to 0
+
+    else:
+      set "STICK X" to ((STICK X2 - (deadzone * (STICK X2 / ("abs" of STICK X2)))) / (1 - deadzone))
+
+    if [("abs" of STICK Y2) < deadzone] then:
+      set "STICK Y" to 0
+
+    else:
+      set "STICK Y" to ((STICK Y2 - (deadzone * (STICK Y2 / ("abs" of STICK Y2)))) / (1 - deadzone))
+
+
+  def "Detect Stick Button":
+    if [mouse down?] then:
+      if [STICK BUTTON > ] then:
+        change "STICK BUTTON" by 1
+
+
+    else:
+      set "STICK BUTTON" to 0
+
+
+  when I receive "Deactivate Stick":
+    delete this clone
+
+  when I start as a clone:
+    if [(costume #) = Stick] then:
+      go forward "forward" 1 layers
+      set "GHOST" effect to 0
+      forever:
+        go to d
+        change x by (STICK X2 * range)
+        change y by (STICK Y2 * range)
+        if [STICK BUTTON > 0] then:
+          switch costume to %
+
+        else:
+          switch costume to Q
+
+
+
+    go to x: 174 y: -118
+    wait until [not [mouse down?]]
+    switch costume to 5
+    forever:
+      if [mouse down?] then:
+        set "GHOST" effect to 25
+
+      else:
+        set "GHOST" effect to 75
+
+
+
+  when I receive "DISABLE MOBILE":
+    delete this clone
+
+  when green flag clicked:
+    set "IS MOBILE" to 1
+    wait until [(none) or [IS MOBILE < 1]]
+    set "IS MOBILE" to 
+    stop "other scripts in sprite"
+    broadcast DISABLE MOBILE
+    hide
+    forever:
+      Keyboard Controls
+
+
+  when I receive "first play":
+    set "inactive" to 0
+
+  when I receive "green flag":
+    hide
+    go to "front" layer
+    go forward "backward" LAYERS - BACKGROUND layers
+    set "GHOST" effect to 30
+
+  when I receive "first play":
+    wait until [not [mouse down?]]
+    set "time" to ((timer) + 4)
+    wait until [[(timer) > time] or [[mouse down?] and [(mouse y) < 120]]]
+    if [mouse down?] then:
+      set "ghost" to 0
+      set "inactive" to 0
+
+    else:
+      set "ghost" to 100
+      set "inactive" to 90
+
+    set "GHOST" effect to ghost
+    if [IS MOBILE < 1] then:
+      hide
+      stop "this script"
+
+    show
+    forever:
+      set size to 100 %
+      switch costume to K
+      go to x: 0 y: 0
+      repeat until [not [mouse down?]]:
+        change "inactive" by 1
+        Keyboard Controls
+
+      repeat until [mouse down?]:
+        change "inactive" by 1
+        Keyboard Controls
+        if [[inactive > 110] and [inactive < 160]] then:
+          set "time" to (80 - ghost)
+          if [("abs" of time) > 0.5] then:
+            change "ghost" by (time * 0.1)
+            set "GHOST" effect to ghost
+
+
+
+      set "ghost" to 30
+      set "GHOST" effect to ghost
+      set "inactive" to 0
+      if [[MENU > 0] or [[(mouse y) > 123] and [("abs" of (mouse x)) > 120]]] then:
+        wait until [not [mouse down?]]
+
+      else:
+        repeat until [not [mouse down?]]:
+          if [("abs" of (mouse x)) > 120] then:
+            set "STICK X" to ((mouse x) / ("abs" of (mouse x)))
+            if [(mouse y) > 50] then:
+              set "STICK Y" to 1
+              set "STICK BUTTON" to 
+
+            else:
+              set "STICK Y" to 0
+              if [(mouse y) < -77] then:
+                change "STICK BUTTON" by 1
+
+              else:
+                set "STICK BUTTON" to 
+
+
+
+          else:
+            set "STICK BUTTON" to 
+            set "STICK X" to 0
+            if [("abs" of (mouse y)) > 50] then:
+              set "STICK Y" to ((mouse y) / ("abs" of (mouse y)))
+
+            else:
+              set "STICK Y" to 0
+
+
+
+
+
+
+  def "Order Sprite by z position":
+    set "i" to 1
+    repeat until [not [("z position") < (item i of "Z ORDER")]]:
+      change "i" by 1
+
+    insert ("z position") at i of "Z ORDER"
+    go forward "forward" (i - 1) layers
+
+  when I receive "Order Sprites":
+    Order Sprite by -10000
+
+
+Restart
+  def "loop":
+    set "target x" to (210 - (50 * (id - 1)))
+    if [EDITOR > 0] then:
+      set "MENU" to 
+      hide
+      stop "this script"
+
+    show
+    forever:
+      if [touching /?] then:
+        set "MENU" to retry
+        if [id = 4] then:
+          if [((none) of !) > 0] then:
+            switch costume to E
+
+          else:
+            switch costume to [
+
+
+        repeat until [("abs" of ((mouse y) - (y position))) > 29]:
+          change x by ((target x - (x position)) * 0.3)
+          change "GHOST" effect by -5
+          if [touching ;?] then:
+            change size by ((100 - (size)) * 0.3)
+
+          else:
+            change size by ((80 - (size)) * 0.1)
+
+
+        set "MENU" to 
+
+      else:
+        change size by ((80 - (size)) * 0.1)
+        change x by ((210 - (x position)) * 0.3)
+        if [id > 1] then:
+          change "GHOST" effect by 5
+
+
+
+
+  when this sprite clicked:
+    if [id = 1] then:
+      broadcast Restart Level
+
+    else:
+      if [id = 2] then:
+        if (none) then:
+          set "LEVEL #" to ((none) of 3)
+
+        else:
+          if [LEVEL # < ((none) of F)] then:
+            change "LEVEL #" by 1
+
+
+
+      else:
+        if [id = 3] then:
+          if (none) then:
+            set "LEVEL #" to 1
+
+          else:
+            if [LEVEL # > 1] then:
+              change "LEVEL #" by -1
+
+
+
+        else:
+          if [id = 4] then:
+            broadcast toggle music and wait
+            if [((none) of 4) > 0] then:
+              switch costume to b
+
+            else:
+              switch costume to a
+
+            stop "this script"
+
+
+
+      broadcast Restart Level
+
+
+  when I start as a clone:
+    loop
+
+  when I receive "LEVEL - Start Game Loop":
+    if [EDITOR > 0] then:
+      hide
+
+    else:
+      show
+
+
+  when I receive "LEVEL - Start Game Loop - Respawn":
+    if [EDITOR > 0] then:
+      hide
+
+    else:
+      show
+
+
+  when I receive "green flag":
+    set "MENU" to 
+    go to x: 210 y: 150
+    hide
+    switch costume to .
+    set "id" to 1
+    wait 0 seconds
+    go to "front" layer
+    go forward "backward" 1 layers
+    create clone of c
+    change "id" by 1
+    go forward "backward" 1 layers
+    set "GHOST" effect to 0
+    next costume
+    create clone of }
+    change "id" by 1
+    next costume
+    create clone of ]
+    change "id" by 1
+    next costume
+    loop
+
+  def "Order Sprite by z position":
+    set "i" to 1
+    repeat until [not [("z position") < (item i of "Z ORDER")]]:
+      change "i" by 1
+
+    insert ("z position") at i of "Z ORDER"
+    go forward "forward" (i - 1) layers
+
+  when I receive "Order Sprites":
+    Order Sprite by -10001
+
+
+Process
+  when I receive "move player after enemy":
+    if [EDITOR < 1] then:
+      set "cube count" to 0
+      Check Cubes Touching
+      if [cube count = 0] then:
+        change "pause" by 1
+        if [pause = 20] then:
+          start sound q
+
+        if [pause > 50] then:
+          set "TRANSITION TO" to ((LEVEL # mod ((none) of ,)) + 1)
+          start sound J
+          broadcast Transition Loop
+
+
+
+
+  def "Check Cubes Touching":
+    delete all of "done"
+    set "obj idx" to 1
+    repeat (length of "CUBE IDX"):
+      set "tile idx" to (item obj idx of "CUBE IDX")
+      if [tile idx > 0] then:
+        set "typ" to (item obj idx of "CUBE TYPE")
+        if [typ < 11] then:
+          change "cube count" by 1
+          delete all of "complete"
+          touching tile at tile idx   
+          if [(length of "complete") > 1] then:
+            Confirm Touching!
+
+
+
+      change "obj idx" by 1
+
+    set "obj idx" to 1
+    repeat (length of "CUBE IDX"):
+      replace item obj idx of "last y" with (item obj idx of "CUBE Y")
+      change "obj idx" by 1
+
+
+  def "touching tile at idx x y1 y2":
+    if ["done" contains ("idx")?] then:
+      stop "this script"
+
+    set "chk obj id" to (item ("idx") of "CUBE GRID")
+    if [(item chk obj id of "CUBE ACTION") contains match?] then:
+      add ("idx") to "done"
+      stop "this script"
+
+    if [not [(item chk obj id of "CUBE TYPE") = typ]] then:
+      stop "this script"
+
+    if [("x") > ] then:
+      if [("abs" of (("x") - (item chk obj id of "CUBE X"))) > 4] then:
+        stop "this script"
+
+      set "cy" to ((item chk obj id of "CUBE Y") - (item chk obj id of "last y"))
+      change "cy" by (("y1") - ("y2"))
+      if [("abs" of (("y2") - (item chk obj id of "CUBE Y"))) > (("abs" of cy) + 1)] then:
+        stop "this script"
+
+
+    add ("idx") to "done"
+    add chk obj id to "complete"
+    touching tile around ("idx") with (item chk obj id of "CUBE X") (item chk obj id of "last y") (item chk obj id of "CUBE Y")
+
+  def "Confirm Touching!":
+    set "SHAKE Y" to (pick random -180 to 180)
+    if [(length of "complete") = 2] then:
+      set "tile idx" to 8
+
+    else:
+      set "tile idx" to 20
+
+    set "SHAKE X" to (tile idx * ("sin" of SHAKE Y))
+    set "SHAKE Y" to (tile idx * ("cos" of SHAKE Y))
+    repeat (length of "complete"):
+      set "obj idx" to (item 1 of "complete")
+      replace item obj idx of "CUBE ACTION" with match
+      delete 1 of "complete"
+
+    start sound /
+    start sound Z
+
+  when I receive "LEVEL - Load":
+    set "pause" to 0
+
+  def "Transition Loop":
+    broadcast LEVEL - STOP!!! and wait
+    set "GHOST" effect to 100
+    go to "front" layer
+    go forward "backward" 0 layers
+    show
+    go to x: 0 y: 0
+    repeat frames:
+      change "GHOST" effect by (-100 / frames)
+
+    if [frames > 10] then:
+      wait 0.1 seconds
+
+    set "LEVEL #" to TRANSITION TO
+    broadcast LEVEL - Load and wait
+    broadcast LEVEL - Start Game Loop - Respawn
+
+  when green flag clicked:
+    set "LAYERS - BACKGROUND" to 2
+    set "LAYERS - BACKGROUND" to 2
+    hide variable "LEVEL #"
+    go to x: 0 y: 0
+    go to "front" layer
+    go forward "backward" 1 layers
+    show
+    broadcast green flag
+
+  when I receive "Transition Loop":
+    if [LEVEL # = 0] then:
+      set "frames" to 14
+
+    else:
+      set "frames" to 4
+
+    Transition Loop
+
+  when I receive "TRANSITION - IN":
+    repeat frames:
+      change "GHOST" effect by (100 / frames)
+
+    hide
+
+  when I receive "LEVEL - Done Loading...":
+    Done Loading
+
+  def "Done Loading":
+    delete all of "last y"
+    repeat (length of "CUBE X"):
+      add  to "last y"
+
+
+  def "touching tile around idx with x y1 y2":
+    touching tile at (("idx") - 1) ("x") (("y1") - 32) (("y2") - 32)
+    touching tile at (("idx") + 1) ("x") (("y1") + 32) (("y2") + 32)
+    touching tile at (("idx") - GRID HEIGHT) (("x") - 32) ("y1") ("y2")
+    touching tile at (("idx") + GRID HEIGHT) (("x") + 32) ("y1") ("y2")
+
+  def "Order Sprite by z position":
+    set "i" to 1
+    repeat until [not [("z position") < (item i of "Z ORDER")]]:
+      change "i" by 1
+
+    insert ("z position") at i of "Z ORDER"
+    go forward "forward" (i - 1) layers
+
+  when I receive "Order Sprites":
+    Order Sprite by -11000
+
+
+HowTo
+  when green flag clicked:
+    set "hide" to 0
+    switch costume to j
+
+  when I receive "LEVEL - Done Loading...":
+    switch costume to H
+    switch costume to (join Level LEVEL #)
+    go to x: 0 y: 0
+    if [hide < 3] then:
+      show
+
+
+  when I receive "position tiles":
+    go to x: (240 - CAMERA X) y: (180 - CAMERA Y)
+
+  when this sprite clicked:
+    change "hide" by 1
+    hide
+
+  def "Order Sprite by z position":
+    set "i" to 1
+    repeat until [not [("z position") < (item i of "Z ORDER")]]:
+      change "i" by 1
+
+    insert ("z position") at i of "Z ORDER"
+    go forward "forward" (i - 1) layers
+
+  when I receive "Order Sprites":
+    Order Sprite by -9980
+
+
+Banner
+  when green flag clicked:
+    switch costume to /
+    go to "front" layer
+    hide variable "LEVEL #"
+    broadcast generate level and wait
+    broadcast clone level tiles and wait
+    wait 3
+    set "LEVEL #" to 0
+    set "TRANSITION TO" to 1
+    broadcast Transition Loop and wait
+    broadcast first play
+
+  def "wait timer":
+    repeat (("timer") * 30):
+      show
+      if (none) then:
+        stop "this script"
+
+      if [mouse down?] then:
+        stop "this script"
+
+
+
+  when I receive "TRANSITION - IN":
+    switch costume to 9
+    go to "front" layer
+    go forward "backward" 1 layers
+
+  def "Order Sprite by z position":
+    set "i" to 1
+    repeat until [not [("z position") < (item i of "Z ORDER")]]:
+      change "i" by 1
+
+    insert ("z position") at i of "Z ORDER"
+    go forward "forward" (i - 1) layers
+
+  when I receive "Order Sprites":
+    Order Sprite by -9990
+
+
+Debug
+  def "get tile at x: x y: y chk y? chk y?":
+    set "tile grid x" to ("floor" of (("x") / 32))
+    set "tile grid y" to ("floor" of (("y") / 32))
+    set "tile index" to ((1 + tile grid y) + (tile grid x * GRID HEIGHT))
+    if [tile grid y < 0] then:
+      set "tile" to 
+      set "tile shape" to 
+      stop "this script"
+
+    set "offset" to tile index
+    if [(("x") mod 32) < 16] then:
+      change "offset" by ( - GRID HEIGHT)
+
+    if [(("y") mod 32) < 16] then:
+      change "offset" by -1
+
+    repeat 2:
+      repeat 2:
+        set "tile" to (item offset of "CUBE GRID")
+        if [[tile > ] and [not [tile = PLAYER EID]]] then:
+          if [("abs" of (("x") - (item tile of "CUBE X"))) < 15.999] then:
+            if [("abs" of (("y") - (item tile of "CUBE Y"))) < 15.999] then:
+              set "tile" to (0 - tile)
+              set "tile shape" to #
+              stop "this script"
+
+
+
+        change "offset" by 1
+
+      change "offset" by (GRID HEIGHT - 2)
+
+    set "tile" to (item tile index of "TILE GRID")
+    set "tile shape" to (item tile of "TILE SHAPE")
+
+  get tile at x: (-159 + CAMERA X) y: (49 + CAMERA Y) chk y? (none):
+    get tile at x: (-159 + CAMERA X) y: (49 + CAMERA Y) chk y? (none)
+    ​​log​​ tile
+    if [tile contains -?] then:
+      ​​log​​ (join y:  (item (0 - tile) of "CUBE Y"))
+
+    else:
+
+
+  get tile at x: (-159 + CAMERA X) y: (-15 + CAMERA Y) chk y? (none):
+    get tile at x: (-159 + CAMERA X) y: (-15 + CAMERA Y) chk y? (none)
+    ​​log​​ tile
+    if [tile contains -?] then:
+      ​​log​​ (join y:  (item (0 - tile) of "CUBE Y"))
+
+    else:
+
+
+
